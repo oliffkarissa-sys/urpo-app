@@ -2,10 +2,7 @@ package com.example.urpoapp.data.repository
 
 import com.example.urpoapp.data.remote.RetrofitClient
 import com.example.urpoapp.data.remote.response.Equipment
-import com.example.urpoapp.data.remote.response.ErrorResponse
-import com.google.gson.Gson
-import com.google.gson.JsonParseException
-import java.io.IOException
+import com.example.urpoapp.data.remote.response.FaultResponse
 
 sealed interface EquipmentResult {
 
@@ -21,7 +18,6 @@ sealed interface EquipmentResult {
 class EquipmentRepository {
 
     private val api = RetrofitClient.api
-    private val gson = Gson()
 
     suspend fun getEquipment(
         search: String? = null,
@@ -29,55 +25,39 @@ class EquipmentRepository {
         statusId: Int? = null
     ): EquipmentResult {
 
-        return try {
-
-            val response = api.getEquipment(
-                search = search,
-                typeId = typeId,
-                statusId = statusId
-            )
-
-            if (response.isSuccessful) {
-
-                val body = response.body()
-
-                if (body != null) {
-                    EquipmentResult.Success(body)
-                } else {
-                    EquipmentResult.Error("Получен пустой ответ сервера")
-                }
-
-            } else {
-
-                val message = runCatching {
-                    response.errorBody()?.use {
-                        gson.fromJson(
-                            it.string(),
-                            ErrorResponse::class.java
-                        )?.message
-                    }
-                }.getOrNull()
-
-                EquipmentResult.Error(
-                    message ?: when (response.code()) {
-                        401 -> "Требуется повторная авторизация"
-                        403 -> "Недостаточно прав доступа"
-                        else -> "Ошибка сервера: ${response.code()}"
-                    }
+        return when (
+            val result = safeApiCall {
+                api.getEquipment(
+                    search = search,
+                    typeId = typeId,
+                    statusId = statusId
                 )
             }
+        ) {
 
-        } catch (e: IOException) {
+            is ApiResult.Success ->
+                EquipmentResult.Success(result.data)
 
-            EquipmentResult.Error(
-                "Не удалось подключиться к серверу"
-            )
+            is ApiResult.Error ->
+                EquipmentResult.Error(result.message)
+        }
+    }
 
-        } catch (e: JsonParseException) {
+    suspend fun getEquipmentById(
+        equipmentId: Int
+    ): ApiResult<Equipment> {
 
-            EquipmentResult.Error(
-                "Некорректный ответ сервера"
-            )
+        return safeApiCall {
+            api.getEquipmentById(equipmentId)
+        }
+    }
+
+    suspend fun getEquipmentHistory(
+        equipmentId: Int
+    ): ApiResult<List<FaultResponse>> {
+
+        return safeApiCall {
+            api.getEquipmentHistory(equipmentId)
         }
     }
 }

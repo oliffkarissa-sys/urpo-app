@@ -6,17 +6,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.urpoapp.R
 import com.example.urpoapp.data.remote.response.Equipment
+import com.example.urpoapp.ui.components.EquipmentStatusBadge
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EquipmentScreen(
-    onBack: () -> Unit,
+    onEquipmentClick: (Int) -> Unit,
     viewModel: EquipmentViewModel = viewModel()
 ) {
 
@@ -25,6 +29,10 @@ fun EquipmentScreen(
 
     val snackbarHostState = remember {
         SnackbarHostState()
+    }
+
+    var showFilters by rememberSaveable {
+        mutableStateOf(false)
     }
 
     LaunchedEffect(state.errorMessage) {
@@ -37,6 +45,43 @@ fun EquipmentScreen(
         }
     }
 
+    LaunchedEffect(showFilters) {
+
+        if (showFilters) {
+            viewModel.loadReferences()
+        }
+    }
+
+    if (showFilters) {
+
+        EquipmentFiltersSheet(
+            state = state,
+
+            onDismiss = {
+                showFilters = false
+            },
+
+            onApply = { typeId, statusId ->
+
+                viewModel.applyFilters(
+                    typeId = typeId,
+                    statusId = statusId
+                )
+
+                showFilters = false
+            },
+
+            onReset = {
+
+                viewModel.resetFilters()
+
+                showFilters = false
+            },
+
+            onRetry = viewModel::loadReferences
+        )
+    }
+
     Scaffold(
 
         topBar = {
@@ -44,11 +89,6 @@ fun EquipmentScreen(
             TopAppBar(
                 title = {
                     Text("Оборудование")
-                },
-                navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("Назад")
-                    }
                 }
             )
         },
@@ -66,15 +106,79 @@ fun EquipmentScreen(
                 .padding(horizontal = 16.dp)
         ) {
 
-            OutlinedTextField(
-                value = state.search,
-                onValueChange = viewModel::onSearchChange,
-                label = {
-                    Text("Поиск оборудования")
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+
+                verticalAlignment = Alignment.CenterVertically,
+
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+
+                OutlinedTextField(
+                    value = state.search,
+
+                    onValueChange = viewModel::onSearchChange,
+
+                    label = {
+                        Text("Поиск оборудования")
+                    },
+
+                    singleLine = true,
+
+                    modifier = Modifier.weight(1f)
+                )
+
+                OutlinedIconButton(
+                    onClick = {
+                        showFilters = true
+                    },
+
+                    modifier = Modifier.size(52.dp),
+
+                    shape = RoundedCornerShape(8.dp),
+
+                    colors = IconButtonDefaults.outlinedIconButtonColors(
+
+                        containerColor =
+                            if (state.activeFilterCount > 0) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+
+                        contentColor =
+                            if (state.activeFilterCount > 0) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                    )
+                ) {
+
+                    BadgedBox(
+                        badge = {
+
+                            if (state.activeFilterCount > 0) {
+
+                                Badge {
+                                    Text(
+                                        state.activeFilterCount.toString()
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+
+                        Icon(
+                            painter = painterResource(
+                                R.drawable.ic_filter_list
+                            ),
+
+                            contentDescription = "Фильтры"
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -86,6 +190,7 @@ fun EquipmentScreen(
 
                     Box(
                         modifier = Modifier.fillMaxSize(),
+
                         contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator()
@@ -96,15 +201,19 @@ fun EquipmentScreen(
 
                     Column(
                         modifier = Modifier.fillMaxSize(),
+
                         verticalArrangement = Arrangement.Center,
+
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+
                         Text("Не удалось загрузить оборудование")
 
                         Button(
                             onClick = {
                                 viewModel.loadEquipment()
                             },
+
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text("Повторить")
@@ -125,8 +234,10 @@ fun EquipmentScreen(
 
                         Box(
                             modifier = Modifier.fillMaxSize(),
+
                             contentAlignment = Alignment.Center
                         ) {
+
                             Text("Оборудование не найдено")
                         }
 
@@ -134,19 +245,30 @@ fun EquipmentScreen(
 
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth(),
+
                             verticalArrangement =
                                 Arrangement.spacedBy(12.dp),
+
                             contentPadding =
                                 PaddingValues(bottom = 16.dp)
                         ) {
 
                             items(
                                 items = equipment,
-                                key = { it.equipmentId }
+
+                                key = {
+                                    it.equipmentId
+                                }
                             ) { item ->
 
                                 EquipmentCard(
-                                    equipment = item
+                                    equipment = item,
+
+                                    onClick = {
+                                        onEquipmentClick(
+                                            item.equipmentId
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -159,47 +281,56 @@ fun EquipmentScreen(
 
 @Composable
 private fun EquipmentCard(
-    equipment: Equipment
+    equipment: Equipment,
+    onClick: () -> Unit
 ) {
 
-    val statusColor = when (equipment.statusId) {
-
-        2 -> MaterialTheme.colorScheme.error
-
-        3 -> MaterialTheme.colorScheme.primary
-
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-
     OutlinedCard(
+        onClick = onClick,
+
         modifier = Modifier.fillMaxWidth(),
+
         shape = RoundedCornerShape(8.dp)
     ) {
 
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
 
-            Text(
-                text = equipment.name,
-                style = MaterialTheme.typography.titleMedium
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+
+                verticalAlignment = Alignment.Top
+            ) {
+
+                Text(
+                    text = equipment.name,
+
+                    style = MaterialTheme.typography.titleMedium,
+
+                    modifier = Modifier.weight(1f)
+                )
+
+                EquipmentStatusBadge(
+                    statusId = equipment.statusId,
+                    statusName = equipment.statusName
+                )
+            }
 
             Text(
                 text = "Серийный номер: ${equipment.serialNumber}",
+
                 style = MaterialTheme.typography.bodyMedium
             )
 
             Text(
                 text = "Тип: ${equipment.typeName}",
-                style = MaterialTheme.typography.bodyMedium
-            )
 
-            Text(
-                text = "Статус: ${equipment.statusName}",
-                color = statusColor,
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.bodyMedium
             )
         }
     }
